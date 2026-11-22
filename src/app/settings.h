@@ -36,8 +36,10 @@ inline constexpr StrView words_snapshot_leaf[lang_COUNT] = {
 #endif
 
 struct Settings {
-	uint8_t version{0};
-	uint8_t _reserved[3];
+	static constexpr uint8_t CURRENT_VERSION = 1;
+	uint8_t version{CURRENT_VERSION};
+
+	uint8_t _reserved[3]{};
 	Theme::Type theme_type{};
 	Lang tr_language = lang_ru;
 
@@ -64,6 +66,7 @@ struct Settings {
 	bool is_module_asr{false};
 
 	uint8_t exercise_round_size{5};
+	bool is_exercise_ask_article_first{true};
 
 	uint8_t default_screen{0};
 
@@ -79,16 +82,8 @@ struct Settings {
 		memcpy(data, &src, size);
 		return {data, size};
 	}
-	static bool decode(void *src, Size size, Settings *dst) {
-		// TODO: :O :O :O fixme
-		if (sizeof(Settings) != size) {
-			*dst = Settings{};
-			return true;
-			return false;
-		}
-		memcpy(dst, src, size);
-		return true;
-	}
+	static bool decode(const void *src, Size size, Settings *dst);
+
 	void save(Arena &scratch) const {
 		auto settingsdat = Settings::encode(scratch, *this);
 		file_save_relative(scratch, "settings.dat"_v, settingsdat.data,

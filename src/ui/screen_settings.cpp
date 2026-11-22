@@ -452,6 +452,14 @@ void screen_settings_draw(AppContext *ctx) {
 							ctx->settings.is_using_suggestions = v;
 						});
 
+		draw_switch_row(
+			  CLAY_ID("AskArticlesFirstRow"), CLAY_ID("AskArticlesFirstSwitch"),
+			  tr()->screen_settings_exercises_ask_articles_first,
+			  ctx->settings.is_exercise_ask_article_first,
+			  [&](bool v) { ctx->settings.is_exercise_ask_article_first = v; });
+
+		draw_setting_divider();
+
 		draw_section_header(CLAY_ID("SecWordCard"),
 		                    tr()->screen_settings_sec_dictionary);
 		draw_switch_row(CLAY_ID("MarkSeinRow"), CLAY_ID("MarkSeinSwitch"),

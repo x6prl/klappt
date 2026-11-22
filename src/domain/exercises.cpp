@@ -813,9 +813,14 @@ Size Exercises::generate_new_exercises(AppContext *ctx, Size n) {
 		if (word.type == WordType::Noun) {
 			auto source =
 				  extract_exercise_prompts(a, scratch, word, &exercise, parser);
-			append_article_stage(a, word, source, &exercise);
+			if (ctx->settings.is_exercise_ask_article_first) {
+				append_article_stage(a, word, source, &exercise);
+			}
 			append_common_stage(word.n.lemma, Tokenizer::Kind::Noun,
 			                    noun_lemma_list, source, false);
+			if (!ctx->settings.is_exercise_ask_article_first) {
+				append_article_stage(a, word, source, &exercise);
+			}
 			append_plural_stage(a, scratch, word, source, &exercise);
 		} else if (word.type == WordType::Verb) {
 			auto source_clean =

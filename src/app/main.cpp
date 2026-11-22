@@ -381,9 +381,8 @@ extern "C" SDL_AppResult SDLCALL SDL_AppInit(void **appstate, int argc,
 	if (settings_file.load_from_writable(ctx->arena_frame, "settings.dat"_v)) {
 		if (!Settings::decode(settings_file.data, settings_file.size,
 		                      &ctx->settings)) {
+			// TODO: think more; put warning?
 			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Cannot decode settings.dat");
-			ctx->app_status.set_exit_with_error(
-				  "cannot decode settings file"_v);
 		}
 	}
 	m.lap().printus("settings loaded");

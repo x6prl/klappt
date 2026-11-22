@@ -432,6 +432,7 @@ set(APP_UI_IMPL_FILES
     src/ui/clay_impl.cpp
 )
 set(APP_CORE_FILES
+    src/app/settings.cpp
     src/app/worker.cpp
     src/app/sizes.cpp
     src/app/themes.cpp
