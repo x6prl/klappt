@@ -689,6 +689,12 @@ bool handle_keyboard_event(Arena &scratch, LineInputState *input,
 #endif
 	case SDL_EVENT_WINDOW_FOCUS_LOST:
 		break;
+	case SDL_EVENT_WINDOW_FOCUS_GAINED: {
+			auto ctx = tctx()->app_ctx;
+		if (ctx->focused_input && !SDL_ScreenKeyboardShown(ctx->window) ) {
+			ctx->focused_input->focus_requested = true;
+		}
+	} break;
 
 	case SDL_EVENT_TEXT_EDITING: {
 #if defined(ANDROID) && defined(LINE_INPUT_DEBUG)
@@ -1020,11 +1026,11 @@ void ui_line_input(AppContext *ctx, Clay_ElementId id, LineInputState *input,
 		                input->scroll_x;
 		float local_y = (tslt.y - (widget_bounding_box.y + style.padding_y));
 
-		SDL_Log("[LineInput] TSLT "
-		        "started_inside=%d scroll=%d "
-		        "x=%.2f y=%.2f motion=(%.2f,%.2f)",
-		        tslt.is_started_inside(widget_bounding_box), tslt.is_scroll(),
-		        tslt.x, tslt.y, tslt.motion_x, tslt.motion_y);
+		// SDL_Log("[LineInput] TSLT "
+		//         "started_inside=%d scroll=%d "
+		//         "x=%.2f y=%.2f motion=(%.2f,%.2f)",
+		//         tslt.is_started_inside(widget_bounding_box), tslt.is_scroll(),
+		//         tslt.x, tslt.y, tslt.motion_x, tslt.motion_y);
 		stb_textedit_click(input, stb_state, local_x, local_y);
 		if (tslt.consume_longtap()) {
 			if (!is_focused) {
@@ -1042,6 +1048,13 @@ void ui_line_input(AppContext *ctx, Clay_ElementId id, LineInputState *input,
 			if (!is_focused) {
 				focus_input(ctx, input, id, widget_bounding_box, style);
 				is_focused = true;
+			} else {
+				KLAPPT_PROFILE_SCOPE_N("Android.ScreenKeyboardShown");
+				if (!SDL_ScreenKeyboardShown(ctx->window)) {
+					SDL_Log("Line Input is focused, but Screen Keyboard is not "
+					        "shown");
+					focus_input(ctx, input, id, widget_bounding_box, style);
+				}
 			}
 
 			stb_textedit_click(input, stb_state, local_x, local_y);
