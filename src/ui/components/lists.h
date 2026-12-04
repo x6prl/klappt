@@ -49,7 +49,7 @@ void vertical_dynamic_rich(AppContext *ctx, Clay_ElementId list_id,
 namespace {
 [[maybe_unused]]
 inline void log_clay_scroll_container_data(const char *tag,
-                                    Clay_ScrollContainerData data) {
+                                           Clay_ScrollContainerData data) {
 	if (!data.found) {
 		SDL_Log("[%s] Clay_ScrollContainerData: NOT FOUND (found = "
 		        "false)",
@@ -108,15 +108,30 @@ inline ItemsRange calculate_uniform_window(Clay_ElementId list_id,
 		scroll_pos = 0.0f;
 	}
 
-	w.first = (Size)(scroll_pos / item_size);
-	if (w.first >= item_count) {
-		w.first = item_count;
+	const float first = scroll_pos / item_size;
+	w.first = static_cast<Size>(first); // floor
+
+	const float end = (scroll_pos + container_size) / item_size;
+
+	w.last_exclusive = static_cast<Size>(end);
+	if (static_cast<float>(w.last_exclusive) < end) {
+		++w.last_exclusive;
 	}
 
-	Size visible_count = (Size)(container_size / item_size) + 1;
-	w.last_exclusive = w.first + visible_count;
+	// clamp
+	if (w.first > item_count) {
+		w.first = item_count;
+	}
 	if (w.last_exclusive > item_count) {
 		w.last_exclusive = item_count;
+	}
+
+	// overscan 1 + 1.
+	if (w.first > 0) {
+		--w.first;
+	}
+	if (w.last_exclusive < item_count) {
+		++w.last_exclusive;
 	}
 
 	return w;
