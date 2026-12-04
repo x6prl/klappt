@@ -19,21 +19,33 @@ constexpr int MAX_QUADS = 4096;
 SDL_Vertex g_v[4 * MAX_QUADS];
 int g_i[6 * MAX_QUADS];
 int g_nv = 0, g_ni = 0;
+uint16_t g_batch_page = TextCache::ATLAS_PAGE_NONE;
 
 void flush_text(Clay_SDL3RendererData *rd) {
-	if (g_ni == 0)
+	if (g_ni == 0) {
 		return;
-	rd->text->atlas_flush();
-	SDL_RenderGeometry(rd->renderer, rd->text->atlas.tex, g_v, g_nv, g_i, g_ni);
+	}
+
+	const uint16_t page = g_batch_page;
+	rd->text->atlas_flush_one_page(page);
+	if (page < rd->text->atlas_page_count && rd->text->atlas_pages[page].tex) {
+		SDL_RenderGeometry(rd->renderer, rd->text->atlas_pages[page].tex, g_v,
+		                   g_nv, g_i, g_ni);
+	}
 	g_nv = 0;
 	g_ni = 0;
+	g_batch_page = TextCache::ATLAS_PAGE_NONE;
 }
 
 void emit_glyph_quad(Clay_SDL3RendererData *rd, const TextCache::GlyphEntry *g,
                      float x, float y, SDL_FColor c) {
+	if (g_batch_page != TextCache::ATLAS_PAGE_NONE && g_batch_page != g->page) {
+		flush_text(rd);
+	}
 	if (g_nv + 4 > 4 * MAX_QUADS) {
 		flush_text(rd);
 	}
+	g_batch_page = g->page;
 	constexpr float PW = static_cast<float>(TextCache::ATLAS_SIZE);
 	const float u0 = static_cast<float>(g->rx) / PW;
 	const float v0 = static_cast<float>(g->ry) / PW;
@@ -76,7 +88,8 @@ void draw_text_clay(Clay_SDL3RendererData *rd, StrView str, uint16_t font_id,
 		if (!g)
 			continue;
 
-		if (g->w > 0 && g->h > 0 && g->page != TextCache::PAGE_NONE) {
+		if (g->w > 0 && g->h > 0 && g->page != TextCache::ATLAS_PAGE_NONE &&
+		    g->page < rd->text->atlas_page_count) {
 			const float gx =
 				  pen_x + (g->minx < 0 ? static_cast<float>(g->minx) : 0.0f);
 			emit_glyph_quad(rd, g, gx, line_y, color);
@@ -517,6 +530,7 @@ SDL_Clay_RenderClayCommands(Clay_SDL3RendererData *rendererData,
 
 		case CLAY_RENDER_COMMAND_TYPE_BORDER: {
 			KLAPPT_PROFILE_SCOPE_N("sdlcr::border");
+			flush_text(rendererData);
 			Clay_BorderRenderData *config = &rcmd->renderData.border;
 			const SDL_FRect snappedRect = SDL_Clay_SnapRect(rect);
 			const float minRadius =
@@ -569,6 +583,7 @@ SDL_Clay_RenderClayCommands(Clay_SDL3RendererData *rendererData,
 
 		case CLAY_RENDER_COMMAND_TYPE_IMAGE: {
 			KLAPPT_PROFILE_SCOPE_N("sdlcr::image");
+			flush_text(rendererData);
 			SDL_Texture *texture =
 				  static_cast<SDL_Texture *>(rcmd->renderData.image.imageData);
 			const SDL_FRect dest = {rect.x, rect.y, rect.w, rect.h};

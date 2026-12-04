@@ -25,47 +25,98 @@ uint32_t hash_glyph_key(uint32_t cp, uint16_t font_id, uint16_t font_size) {
 }
 } // namespace
 
-void TextCache::atlas_flush() {
-	if (!atlas_dirty) {
-		return;
+void TextCache::atlas_flush_all() {
+	for (uint16_t page = 0; page < atlas_page_count; ++page) {
+		atlas_flush_one_page(page);
 	}
-
-	const int height = static_cast<int>(dirty_max_y - dirty_min_y);
-	if (height <= 0) {
-		atlas_dirty = false;
-		return;
-	}
-
-	SDL_Rect upload{0, dirty_min_y, ATLAS_SIZE, height};
-	const void *src =
-		  atlas_pixels + (static_cast<size_t>(dirty_min_y) * ATLAS_SIZE);
-	SDL_UpdateTexture(atlas.tex, &upload, src, ATLAS_SIZE * sizeof(uint32_t));
-
-	atlas_dirty = false;
-	dirty_min_y = ATLAS_SIZE;
-	dirty_max_y = 0;
 }
 
-void TextCache::atlas_init(SDL_Renderer *r) {
-	assert(!atlas.tex);
+void TextCache::atlas_flush_one_page(uint16_t page_index) {
+	if (page_index >= atlas_page_count)
+		return;
 
-	KLAPPT_PROFILE_SCOPE_N("TextCache::atlas_init");
+	AtlasPage &page = atlas_pages[page_index];
+	if (!page.dirty)
+		return;
 
-	atlas_blend = SDL_BLENDMODE_BLEND;
+	// Additional SDL textures are created here, on the render thread. Their
+	// CPU pages can be allocated and populated by glyph loading beforehand.
+	if (!page.tex && !atlas_create_texture(page_index))
+		return;
 
-	// CPU buffer
-	if (!atlas_pixels) {
-		atlas_pixels = static_cast<uint32_t *>(SDL_calloc(
-			  static_cast<size_t>(ATLAS_SIZE) * ATLAS_SIZE, sizeof(uint32_t)));
-		if (!atlas_pixels) {
-			SDL_LogError(SDL_LOG_CATEGORY_ERROR,
-			             "Failed to allocate CPU atlas staging buffer");
-			exit(-6);
-		}
+	const int height = static_cast<int>(page.dirty_max_y - page.dirty_min_y);
+	if (height <= 0) {
+		page.dirty = false;
+		page.dirty_min_y = ATLAS_SIZE;
+		page.dirty_max_y = 0;
+		return;
 	}
 
+	SDL_Rect upload{0, page.dirty_min_y, ATLAS_SIZE, height};
+	const void *src =
+		  page.pixels + (static_cast<size_t>(page.dirty_min_y) * ATLAS_SIZE);
+	if (!SDL_UpdateTexture(page.tex, &upload, src,
+	                       ATLAS_SIZE * static_cast<int>(sizeof(uint32_t)))) {
+		SDL_LogError(SDL_LOG_CATEGORY_ERROR,
+		             "Glyph atlas page %u upload failed: %s", page_index,
+		             SDL_GetError());
+		return;
+	}
+
+	page.dirty = false;
+	page.dirty_min_y = ATLAS_SIZE;
+	page.dirty_max_y = 0;
+}
+
+bool TextCache::atlas_create_page(uint16_t page_index) {
+	if (page_index < atlas_page_count) {
+		return atlas_pages[page_index].pixels != nullptr;
+	}
+	if (page_index != atlas_page_count || page_index >= ATLAS_PAGE_MAX) {
+		return false;
+	}
+
+	AtlasPage &page = atlas_pages[page_index];
+	// CPU buffer
+	page.pixels = static_cast<uint32_t *>(SDL_calloc(
+		  static_cast<size_t>(ATLAS_SIZE) * ATLAS_SIZE, sizeof(uint32_t)));
+	if (!page.pixels) {
+		SDL_LogError(SDL_LOG_CATEGORY_ERROR,
+		             "Failed to allocate CPU atlas page %u: %s", page_index,
+		             SDL_GetError());
+		return false;
+	}
+
+	page.skyline[0] = {0, 0, ATLAS_SIZE};
+	page.skyline_count = 1;
+	page.dirty_min_y = ATLAS_SIZE;
+	page.dirty_max_y = 0;
+	page.dirty = false;
+	++atlas_page_count;
+	return true;
+}
+
+bool TextCache::atlas_create_texture(uint16_t page_index) {
+	if (page_index >= atlas_page_count || !renderer) {
+		return false;
+	}
+
+	AtlasPage &page = atlas_pages[page_index];
+	if (page.tex) {
+		return true;
+	}
+	if (!page.pixels) {
+		return false;
+	}
 	// GPU texture
 	SDL_PropertiesID props = SDL_CreateProperties();
+	if (!props) {
+		SDL_LogError(SDL_LOG_CATEGORY_ERROR,
+		             "Cannot create atlas texture properties: %s",
+		             SDL_GetError());
+		return false;
+	}
+
 	SDL_SetNumberProperty(props, SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER,
 	                      SDL_PIXELFORMAT_RGBA32);
 	SDL_SetNumberProperty(props, SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER,
@@ -74,59 +125,207 @@ void TextCache::atlas_init(SDL_Renderer *r) {
 	                      ATLAS_SIZE);
 	SDL_SetNumberProperty(props, SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER,
 	                      ATLAS_SIZE);
-	atlas.tex = SDL_CreateTextureWithProperties(r, props);
+	page.tex = SDL_CreateTextureWithProperties(renderer, props);
 	SDL_DestroyProperties(props);
 
-	if (atlas.tex) {
-		SDL_SetTextureBlendMode(atlas.tex, atlas_blend);
-		SDL_SetTextureScaleMode(atlas.tex, SDL_SCALEMODE_LINEAR);
-		// cearing GPU texture with blank CPU buffer
-		SDL_UpdateTexture(atlas.tex, nullptr, atlas_pixels,
-		                  ATLAS_SIZE * sizeof(uint32_t));
-	} else {
+	if (!page.tex) {
 		SDL_LogError(SDL_LOG_CATEGORY_ERROR,
-		             "Glyph atlas texture allocation failed: %s",
+		             "Glyph atlas page %u texture allocation failed: %s",
+		             page_index, SDL_GetError());
+		return false;
+	}
+
+	SDL_SetTextureBlendMode(page.tex, atlas_blend);
+	SDL_SetTextureScaleMode(page.tex, SDL_SCALEMODE_LINEAR);
+	// complete CPU page on first creation, this includes glyphs
+	// loaded before the render thread needed page's texture
+	if (!SDL_UpdateTexture(page.tex, nullptr, page.pixels,
+	                       ATLAS_SIZE * static_cast<int>(sizeof(uint32_t)))) {
+		SDL_LogError(SDL_LOG_CATEGORY_ERROR,
+		             "Initial atlas page %u upload failed: %s", page_index,
 		             SDL_GetError());
+		SDL_DestroyTexture(page.tex);
+		page.tex = nullptr;
+		return false;
+	}
+
+	page.dirty = false;
+	page.dirty_min_y = ATLAS_SIZE;
+	page.dirty_max_y = 0;
+	return true;
+}
+
+void TextCache::atlas_init(SDL_Renderer *r) {
+	KLAPPT_PROFILE_SCOPE_N("TextCache::atlas_init");
+	assert(r);
+	assert(!renderer);
+
+	renderer = r;
+	atlas_blend = SDL_BLENDMODE_BLEND;
+
+	// Keep the first page eagerly initialized, matching the original startup
+	// behavior. Further pages allocate CPU storage only when they are needed;
+	// their SDL textures are created lazily by atlas_flush() on this thread.
+	if (!atlas_create_page(0) || !atlas_create_texture(0)) {
+		SDL_LogError(SDL_LOG_CATEGORY_ERROR,
+		             "Failed to initialize the first glyph atlas page");
 		exit(-6);
 	}
 }
 
-bool TextCache::atlas_alloc(uint16_t w, uint16_t h, uint16_t &rx,
-                            uint16_t &ry) {
-	// 1px border on each side
-	const uint16_t pw = w + 2;
-	const uint16_t ph = h + 2;
+namespace {
 
-	if (pw > ATLAS_SIZE || ph > ATLAS_SIZE) {
+// Find the lowest skyline height that can hold the rectangle at this node.
+// waste is the area below the chosen top edge that becomes unusable.
+bool skyline_fit(const TextCache::AtlasPage &atlas, uint32_t node_index,
+                 uint16_t width, uint16_t height, uint16_t &out_y,
+                 uint32_t &out_waste) {
+	const auto &first = atlas.skyline[node_index];
+	if (static_cast<uint32_t>(first.x) + width > TextCache::ATLAS_SIZE)
 		return false;
+
+	uint32_t y = first.y;
+	uint32_t remaining = width;
+	uint32_t waste = 0;
+
+	for (uint32_t i = node_index; remaining > 0; ++i) {
+		if (i >= atlas.skyline_count)
+			return false;
+
+		const auto &node = atlas.skyline[i];
+		y = SDL_max(y, static_cast<uint32_t>(node.y));
+		if (y + height > TextCache::ATLAS_SIZE)
+			return false;
+
+		const uint32_t covered =
+			  SDL_min(remaining, static_cast<uint32_t>(node.width));
+		waste += (y - node.y) * covered;
+		remaining -= covered;
 	}
 
-	// 1. Pack horizontally
-	for (uint32_t s = 0; s < atlas.shelf_count; ++s) {
-		auto &sh = atlas.shelves[s];
-		if (ph <= sh.h && (static_cast<uint32_t>(sh.x) + pw) <= ATLAS_SIZE) {
-			rx = sh.x + 1;
-			ry = sh.y + 1;
-			sh.x += pw;
+	out_y = static_cast<uint16_t>(y);
+	out_waste = waste;
+	return true;
+}
+
+inline void skyline_remove_node(TextCache::AtlasPage &atlas, uint32_t index) {
+	for (uint32_t i = index; i + 1 < atlas.skyline_count; ++i)
+		atlas.skyline[i] = atlas.skyline[i + 1];
+	--atlas.skyline_count;
+}
+
+} // namespace
+
+namespace {
+
+bool skyline_alloc(TextCache::AtlasPage &atlas, uint16_t w, uint16_t h,
+                   uint16_t &rx, uint16_t &ry) {
+	if (!atlas.skyline_count ||
+	    atlas.skyline_count >= TextCache::AtlasPage::SKYLINE_NODE_MAX)
+		return false;
+
+	uint32_t best_index = UINT32_MAX;
+	uint32_t best_top = UINT32_MAX;
+	uint32_t best_waste = UINT32_MAX;
+	uint32_t best_x = UINT32_MAX;
+
+	for (uint32_t i = 0; i < atlas.skyline_count; ++i) {
+		uint16_t fit_y = 0;
+		uint32_t waste = 0;
+		if (!skyline_fit(atlas, i, w, h, fit_y, waste))
+			continue;
+
+		const uint32_t top = static_cast<uint32_t>(fit_y) + h;
+		const uint32_t x = atlas.skyline[i].x;
+		if (top < best_top || (top == best_top && waste < best_waste) ||
+		    (top == best_top && waste == best_waste && x < best_x)) {
+			best_index = i;
+			best_top = top;
+			best_waste = waste;
+			best_x = x;
+		}
+	}
+
+	if (best_index == UINT32_MAX)
+		return false;
+
+	for (uint32_t i = atlas.skyline_count; i > best_index; --i)
+		atlas.skyline[i] = atlas.skyline[i - 1];
+
+	atlas.skyline[best_index] = {static_cast<uint16_t>(best_x),
+	                             static_cast<uint16_t>(best_top), w};
+	++atlas.skyline_count;
+
+	for (uint32_t i = best_index + 1; i < atlas.skyline_count;) {
+		const auto &previous = atlas.skyline[i - 1];
+		auto &current = atlas.skyline[i];
+		const int overlap =
+			  static_cast<int>(previous.x) + previous.width - current.x;
+		if (overlap <= 0)
+			break;
+		if (overlap >= current.width) {
+			skyline_remove_node(atlas, i);
+		} else {
+			current.x = static_cast<uint16_t>(current.x + overlap);
+			current.width = static_cast<uint16_t>(current.width - overlap);
+			break;
+		}
+	}
+
+	for (uint32_t i = 0; i + 1 < atlas.skyline_count;) {
+		auto &left = atlas.skyline[i];
+		const auto &right = atlas.skyline[i + 1];
+		if (left.y == right.y) {
+			left.width = static_cast<uint16_t>(left.width + right.width);
+			skyline_remove_node(atlas, i + 1);
+		} else {
+			++i;
+		}
+	}
+
+	rx = static_cast<uint16_t>(best_x + 1u);
+	ry = static_cast<uint16_t>(best_top - h + 1u);
+	return true;
+}
+
+} // namespace
+
+bool TextCache::atlas_alloc(uint16_t w, uint16_t h, uint16_t &page_index,
+                            uint16_t &rx, uint16_t &ry) {
+	KLAPPT_PROFILE_SCOPE_N("TextCache::atlas_alloc");
+	// 1px border on each side
+	const uint32_t packed_w = static_cast<uint32_t>(w) + 2u;
+	const uint32_t packed_h = static_cast<uint32_t>(h) + 2u;
+	if (!packed_w || !packed_h || packed_w > ATLAS_SIZE ||
+	    packed_h > ATLAS_SIZE || !renderer)
+		return false;
+
+	for (uint16_t i = 0; i < atlas_page_count; ++i) {
+		if (skyline_alloc(atlas_pages[i], static_cast<uint16_t>(packed_w),
+		                  static_cast<uint16_t>(packed_h), rx, ry)) {
+			page_index = i;
 			return true;
 		}
 	}
 
-	// 2. Open a new shelf if vertical room remains
-	if (atlas.shelf_count < AtlasPage::SHELF_MAX &&
-	    (static_cast<uint32_t>(atlas.current_y) + ph) <= ATLAS_SIZE) {
-		auto &s = atlas.shelves[atlas.shelf_count++];
-		s.y = atlas.current_y;
-		s.h = ph;
-		s.x = pw;
-		rx = 1;
-		ry = atlas.current_y + 1;
-		atlas.current_y += ph;
-		return true;
+	if (atlas_page_count >= ATLAS_PAGE_MAX) {
+		SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Glyph atlas is full (%u pages)",
+		             ATLAS_PAGE_MAX);
+		return false;
 	}
 
-	SDL_LogError(SDL_LOG_CATEGORY_ERROR, "FATAL: Glyph Atlas completely full!");
-	return false;
+	const uint16_t new_page = atlas_page_count;
+	if (!atlas_create_page(new_page))
+		return false;
+	if (!skyline_alloc(atlas_pages[new_page], static_cast<uint16_t>(packed_w),
+	                   static_cast<uint16_t>(packed_h), rx, ry)) {
+		SDL_LogError(SDL_LOG_CATEGORY_ERROR,
+		             "Failed to allocate glyph in new atlas page %u", new_page);
+		return false;
+	}
+
+	page_index = new_page;
+	return true;
 }
 
 TTF_Font *TextCache::get_font(uint16_t font_id, uint16_t font_size) {
@@ -206,30 +405,36 @@ const TextCache::GlyphEntry *TextCache::load_glyph(uint32_t codepoint,
 	g.minx = static_cast<int16_t>(minx);
 	g.maxy = static_cast<int16_t>(maxy);
 	g.advance = static_cast<int16_t>(advance);
-	g.loaded = true;
 
 	// NOTE: space characters return null
 	SDL_Surface *surf = TTF_RenderGlyph_Blended(font, codepoint, WHITE);
 	if (surf && surf->w > 0 && surf->h > 0) {
+		uint16_t page_index = ATLAS_PAGE_NONE;
 		uint16_t rx = 0, ry = 0;
 		if (atlas_alloc(static_cast<uint16_t>(surf->w),
-		                static_cast<uint16_t>(surf->h), rx, ry)) {
-			// NOTE: we blit into CPU buffer
+		                static_cast<uint16_t>(surf->h), page_index, rx, ry)) {
+			AtlasPage &page = atlas_pages[page_index];
 			const auto *src_row = static_cast<const uint8_t *>(surf->pixels);
 			uint32_t *dst_row =
-				  atlas_pixels + (static_cast<size_t>(ry) * ATLAS_SIZE + rx);
+				  page.pixels + (static_cast<size_t>(ry) * ATLAS_SIZE + rx);
 			const size_t row_bytes =
 				  static_cast<size_t>(surf->w) * sizeof(uint32_t);
 
 			for (int y = 0; y < surf->h; ++y) {
-				std::memcpy(dst_row, src_row, row_bytes);
+				SDL_memcpy(dst_row, src_row, row_bytes);
 				src_row += surf->pitch;
 				dst_row += ATLAS_SIZE;
 			}
 
-			mark_dirty(ry, static_cast<uint16_t>(surf->h));
+			if (ry < page.dirty_min_y) {
+				page.dirty_min_y = ry;
+			}
+			if (static_cast<uint32_t>(ry) + surf->h > page.dirty_max_y) {
+				page.dirty_max_y = static_cast<uint16_t>(ry + surf->h);
+			}
+			page.dirty = true;
 
-			g.page = 0;
+			g.page = page_index;
 			g.rx = rx;
 			g.ry = ry;
 			g.w = static_cast<uint16_t>(surf->w);
@@ -253,34 +458,37 @@ const TextCache::GlyphEntry *TextCache::load_glyph(uint32_t codepoint,
 	                          .font_size = font_size,
 	                          .pool_index = pool_idx};
 
-	if (codepoint < FAST_ASCII_MAX && font_id < FontID::COUNT &&
-	    font_size < FAST_FONT_MAX) {
-		fast_ascii[font_id][font_size][codepoint] = stable_ptr;
-	}
+	// if (codepoint < FAST_ASCII_MAX && font_id < FontID::COUNT &&
+	//     font_size < FAST_FONT_MAX) {
+	// 	// fast_ascii[font_id][font_size][codepoint] = stable_ptr;
+	// 	fast_ascii[font_id][font_size][codepoint] = pool_idx;
+	// }
 
 	return stable_ptr;
 }
 
 const TextCache::GlyphEntry *
 TextCache::get_glyph(uint32_t codepoint, uint16_t font_id, uint16_t font_size) {
-	if (codepoint < FAST_ASCII_MAX && font_id < FontID::COUNT &&
-	    font_size < FAST_FONT_MAX) {
-		const GlyphEntry *g = fast_ascii[font_id][font_size][codepoint];
-		if (g)
-			return g;
-		return load_glyph(codepoint, font_id, font_size);
-	}
-
-	// Non-ASCII path
+	// if (codepoint < FAST_ASCII_MAX && font_id < FontID::COUNT &&
+	//     font_size < FAST_FONT_MAX) {
+	// 	const GlyphEntry *g = fast_ascii[font_id][font_size][codepoint];
+	// 	if (g)
+	// 		return g;
+	// 	return load_glyph(codepoint, font_id, font_size);
+	// }
+	//
+	// // Non-ASCII pathxpr uint32_t mask = GLYPH_HASH_SIZE - 1;
 	constexpr uint32_t mask = GLYPH_HASH_SIZE - 1;
 	uint32_t slot = hash_glyph_key(codepoint, font_id, font_size) & mask;
 
 	while (glyph_hash_table[slot].pool_index != 0) {
 		const auto &entry = glyph_hash_table[slot];
+
 		if (entry.codepoint == codepoint && entry.font_id == font_id &&
 		    entry.font_size == font_size) {
 			return &glyph_pool[entry.pool_index];
 		}
+
 		slot = (slot + 1) & mask;
 	}
 
@@ -347,6 +555,22 @@ void TextCache::draw_string(SDL_Renderer *r, StrView str, uint16_t font_id,
 	SDL_Vertex verts[4 * 64];
 	int inds[6 * 64];
 	int nv = 0, ni = 0;
+	uint16_t batch_page = ATLAS_PAGE_NONE;
+
+	auto flush = [&]() {
+		if (ni == 0) {
+			return;
+		}
+
+		atlas_flush_one_page(batch_page);
+		if (batch_page < atlas_page_count && atlas_pages[batch_page].tex) {
+			SDL_RenderGeometry(r, atlas_pages[batch_page].tex, verts, nv, inds,
+			                   ni);
+		}
+		nv = 0;
+		ni = 0;
+		batch_page = ATLAS_PAGE_NONE;
+	};
 
 	while (remaining > 0) {
 		const Uint32 cp = SDL_StepUTF8(&ptr, &remaining);
@@ -356,7 +580,13 @@ void TextCache::draw_string(SDL_Renderer *r, StrView str, uint16_t font_id,
 		if (!g)
 			continue;
 
-		if (g->w > 0 && g->h > 0) {
+		if (g->w > 0 && g->h > 0 && g->page != ATLAS_PAGE_NONE &&
+		    g->page < atlas_page_count) {
+			if (batch_page != ATLAS_PAGE_NONE && batch_page != g->page) {
+				flush();
+			}
+			batch_page = g->page;
+
 			const float gx =
 				  pen_x + (g->minx < 0 ? static_cast<float>(g->minx) : 0.0f);
 			const float gy = line_y;
@@ -382,19 +612,13 @@ void TextCache::draw_string(SDL_Renderer *r, StrView str, uint16_t font_id,
 			inds[ni++] = b + 3;
 
 			if (nv >= 4 * 60) {
-				atlas_flush();
-				SDL_RenderGeometry(r, atlas.tex, verts, nv, inds, ni);
-				nv = 0;
-				ni = 0;
+				flush();
 			}
 		}
 		pen_x += static_cast<float>(g->advance);
 	}
 
-	if (ni > 0) {
-		atlas_flush();
-		SDL_RenderGeometry(r, atlas.tex, verts, nv, inds, ni);
-	}
+	flush();
 }
 
 bool TextCache::prewarm(Arr<uint16_t, 6> sizes, int count) {

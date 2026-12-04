@@ -166,7 +166,7 @@ void run_font_warmup(AppContext *ctx, bool &is_warming_up) {
 	                      sizes()->font.label_md, sizes()->font.label_sm};
 
 	is_warming_up = ctx->text->prewarm(s, 200);
-	ctx->text->atlas_flush();
+	ctx->text->atlas_flush_all();
 	if (is_warming_up) {
 		ctx->push_one_frame();
 	}
