@@ -183,8 +183,10 @@ TapScrollLongTap::State word_card_dictionary(AppContext *ctx, Clay_ElementId id,
 
 		if (ctx->tslt.is_tap_or_longtap()) {
 			auto el_data = Clay_GetElementData(id);
-			ret = el_data.found && ctx->tslt.is_started_and_ended_inside(
-										 el_data.boundingBox)
+			ret = el_data.found &&
+			                  ctx->tslt.is_started_inside(
+									el_data.boundingBox) &&
+			                  Clay_Hovered()
 			            ? ctx->tslt.state
 			            : ret;
 		}
