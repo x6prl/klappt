@@ -89,6 +89,8 @@ struct AppContext {
 	static constexpr Size MAIN_ARENA_SIZE = 48 << 20;
 	static constexpr Size FRAME_ARENA_SIZE = 8 << 20;
 
+	enum class ScreenChangeType { GO, PUSH, POP };
+
 	SDL_Window *window{};
 	SDL_Renderer *renderer{};
 	AppStatus app_status;
@@ -192,42 +194,23 @@ struct AppContext {
 		}
 		return Screen::Trainer;
 	}
-	void on_screen_change(Screen from, Screen to) {
+	void on_screen_change_after(Screen from, Screen to, ScreenChangeType type) {
+		// SDL_Log("on_screen_change_after: %s FROM %s TO %s",
+		//         type == ScreenChangeType::POP    ? "POP"
+		//         : type == ScreenChangeType::PUSH ? "PUSH"
+		//                                          : "GO",
+		//         screen_name(from), screen_name(to));
 		on_app_bar_back_button_cb = nullptr;
-		if (from != to) {
-			arena_screen().clear();
-		}
 
 		if (focused_input) {
 			focused_input = nullptr;
 			focused_input_id = 0;
 			if (SDL_TextInputActive(window)) {
-				SDL_Log("Changing screens and have an active input -> unfocusing and do SDL_StopTextInput()");
+				SDL_Log("Changing screens and have an active input -> "
+				        "unfocusing and do SDL_StopTextInput()");
 				SDL_StopTextInput(window);
 			}
 		}
-		// SDL_Log("on_screen_change %d -> %d", (int)from, (int)to);
-
-		// { // text_input_reset
-		// 	if (window) {
-		// 		SDL_ClearComposition(window);
-		// 		if (SDL_TextInputActive(window)) {
-		// 			SDL_StopTextInput(window);
-		// 		}
-		// 		SDL_SetTextInputArea(window, nullptr, 0);
-		// 	}
-		// 	mobile_text_input.focused_id = 0;
-		// 	mobile_text_input.focused_element = {};
-		// 	mobile_text_input.focused_value = nullptr;
-		// 	mobile_text_input.focused_bounds = {};
-		// 	mobile_text_input.cursor_byte_offset = 0;
-		// 	mobile_text_input.scroll_offset_px = 0.0f;
-		// 	mobile_text_input.cursor_offset_px = 0.0f;
-		// 	mobile_text_input.focused_bounds_valid = false;
-		// 	mobile_text_input.focused_drawn_this_frame = false;
-		// 	mobile_text_input.composition.clear();
-		// 	mobile_text_input.activate_text_input = false;
-		// }
 		switch (from) {
 		case Screen::TTS_ASR: {
 			// stop recording and turn off micro
@@ -243,8 +226,14 @@ struct AppContext {
 			record_stop_then_do_nothing(this);
 			record_deinit(this);
 		} break;
+		default:
+			break;
+		}
+		switch (to) {
 		case Screen::WordView: {
-			word_view_states.reset_size_reserved();
+			if (type != ScreenChangeType::POP) {
+				word_view_states.reset_size_reserved();
+			}
 		} break;
 		default:
 			break;
@@ -265,7 +254,8 @@ struct AppContext {
 		++current;
 		stack[current] = s;
 		push_one_frame();
-		on_screen_change(was, screen());
+		arena_screen_list[current].clear();
+		on_screen_change_after(was, screen(), ScreenChangeType::PUSH);
 		return true;
 	}
 	/*
@@ -284,7 +274,8 @@ struct AppContext {
 			current = 0;
 			stack[0] = s;
 		}
-		on_screen_change(was, screen());
+		arena_screen_list[current].clear();
+		on_screen_change_after(was, screen(), ScreenChangeType::GO);
 		push_one_frame();
 	}
 	bool pop() {
@@ -295,9 +286,8 @@ struct AppContext {
 		KLAPPT_PROFILE_NAME_F("AppContext::pop -> %s",
 		                      screen_name(stack[current - 1]));
 		const auto was = screen();
-		arena_screen_list[current].clear();
 		--current;
-		on_screen_change(was, screen());
+		on_screen_change_after(was, screen(), ScreenChangeType::POP);
 		push_one_frame();
 		return true;
 	}
