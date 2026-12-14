@@ -1,3 +1,11 @@
+@write_to_label
+en: If you have any suggestions, questions or found a bug, please write an e-mail to
+ru: Если у вас есть предложения, вопросы или вы нашли баг — напишите пожалуйста e-mail по адресу
+
+@write_to_button_label
+en: Write
+ru: Написать
+
 @dark_theme
 en: Dark theme
 ru: Темная тема

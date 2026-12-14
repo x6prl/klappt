@@ -98,6 +98,45 @@ void screen_settings_draw(AppContext *ctx) {
 	                                                            // to list?
 		 }) {
 
+		CLAY(CLAY_ID("WriteToRow"),
+		     {
+				   .layout =
+						 {
+							   .sizing = {CLAY_SIZING_GROW(0),
+		                                  CLAY_SIZING_FIT(0)},
+							   .padding = sizes()->pad.badge_compact,
+							   .childAlignment = {CLAY_ALIGN_X_CENTER,
+		                                          CLAY_ALIGN_Y_CENTER},
+							   .layoutDirection = CLAY_LEFT_TO_RIGHT,
+						 },
+			 }) {
+			CLAY(CLAY_ID("LabelWriteToCol"),
+			     {
+					   .layout =
+							 {
+								   .sizing = {CLAY_SIZING_GROW(0),
+			                                  CLAY_SIZING_FIT(0)},
+							 },
+				 }) {
+
+				draw_text(StrView::concat(ctx->arena_frame,
+				                          tr()->screen_settings_write_to_label,
+				                          " x6prlie@gmail.com"_v),
+				          theme()->onSurface, sizes()->font.label_sm,
+				          FontID::MAIN, CLAY_TEXT_WRAP_WORDS,
+				          CLAY_TEXT_ALIGN_LEFT);
+			}
+
+			if (mobile_button(ctx, CLAY_ID("WriteEMailButton"),
+			                  tr()->screen_settings_write_to_button_label)
+			          .activated()) {
+				if (!SDL_OpenURL(
+						  "mailto:x6prlie@gmail.com?subject=klappt%20app")) {
+					ctx->app_status.push_error("Could not open mail link"_v);
+				}
+			}
+		}
+
 		draw_section_header(CLAY_ID("SecApp"),
 		                    tr()->screen_settings_sec_appearance);
 
