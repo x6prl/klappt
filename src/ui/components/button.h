@@ -11,6 +11,7 @@
 #include "base/str_view.h"
 
 namespace Icons {
+constexpr auto COPY = ""_v;
 constexpr auto EDIT = ""_v;
 constexpr auto REMOVE = ""_v;
 constexpr auto NEXT = ""_v;

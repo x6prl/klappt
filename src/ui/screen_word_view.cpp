@@ -532,6 +532,29 @@ static void draw_word_card(AppContext *ctx, Clay_ElementId element_id,
 					          sizes()->font.label_sm);
 				}
 			}
+
+			CLAY(CLAY_ID_LOCAL("Spacer"),
+			     {
+					   .layout =
+							 {
+								   .sizing = {CLAY_SIZING_GROW(0),
+			                                  CLAY_SIZING_FIT(0)},
+							 },
+				 }) {}
+
+			auto cpy_btn_style = mobile_button_style_app_bar();
+			cpy_btn_style.font_size = sizes()->font.body_sm;
+			cpy_btn_style.padding_x = 0;
+			cpy_btn_style.padding_y = 0;
+			cpy_btn_style.height =
+				  sizes()->font.label_sm + sizes()->pad.badge.top * 2.f;
+			auto cpy_btn = mobile_button(ctx, CLAY_ID("CopyWord"), Icons::COPY,
+			                             cpy_btn_style);
+			if (cpy_btn.activated()) {
+				StrView word_str = word_primary_lemma(w);
+				auto cstr = word_str.to_cstr(ctx->arena_frame);
+				SDL_SetClipboardText(cstr);
+			}
 		}
 
 		CLAY(CLAY_ID("TitleBlock"),
