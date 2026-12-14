@@ -13,15 +13,15 @@
         android:required="false" />
 
     <!-- Game controller support -->
-    <uses-feature
-        android:name="android.hardware.bluetooth"
-        android:required="false" />
-    <uses-feature
-        android:name="android.hardware.gamepad"
-        android:required="false" />
-    <uses-feature
-        android:name="android.hardware.usb.host"
-        android:required="false" />
+    <!-- <uses-feature -->
+    <!--     android:name="android.hardware.bluetooth" -->
+    <!--     android:required="false" /> -->
+    <!-- <uses-feature -->
+    <!--     android:name="android.hardware.gamepad" -->
+    <!--     android:required="false" /> -->
+    <!-- <uses-feature -->
+    <!--     android:name="android.hardware.usb.host" -->
+    <!--     android:required="false" /> -->
 
     <!-- External mouse input events -->
     <uses-feature
@@ -30,10 +30,10 @@
 
     <!-- Audio recording support -->
     <!-- if you want to record audio, uncomment this. -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-feature
-        android:name="android.hardware.microphone"
-        android:required="false" />
+    <!-- <uses-permission android:name="android.permission.RECORD_AUDIO" /> -->
+    <!-- <uses-feature -->
+    <!--     android:name="android.hardware.microphone" -->
+    <!--     android:required="false" /> -->
 
     <uses-feature
         android:name="android.hardware.screen.portrait"
@@ -47,7 +47,7 @@
     -->
 
     <!-- Allow downloading to the external storage on Android 5.1 and older -->
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="22" />
+    <!-- <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="22" /> -->
 
     <!-- Allow access to Bluetooth devices -->
     <!-- Currently this is just for Steam Controller support and requires setting SDL_HINT_JOYSTICK_HIDAPI_STEAM -->
@@ -85,9 +85,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <!-- Let Android know that we can handle some USB devices and should receive this event -->
-            <intent-filter>
-                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
-            </intent-filter>
+            <!-- <intent-filter> -->
+            <!--     <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" /> -->
+            <!-- </intent-filter> -->
             <!-- Drop file event -->
             <!--
             <intent-filter>
