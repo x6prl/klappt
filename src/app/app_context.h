@@ -28,6 +28,8 @@
 // #include "ui/components/word_edit_state.h"
 #include "ui/components/word_view_state.h"
 
+#define DEBUG_SCREEN_CHANGE (1)
+
 enum class Screen {
 	Trainer = 0,
 	Exercice,
@@ -111,7 +113,7 @@ struct AppContext {
 	// Word *word_edit{};
 
 	Idx current{0};
-	Screen stack[STACK_SIZE]{Screen::Onboarding};
+	Arr<Screen, STACK_SIZE> stack{.data = {Screen::Onboarding}};
 	Arena arena_screen_list[STACK_SIZE];
 	bool (*on_app_bar_back_button_cb)(AppContext *ctx){nullptr};
 	Arena &arena_screen() { return arena_screen_list[current]; }
@@ -194,12 +196,16 @@ struct AppContext {
 		}
 		return Screen::Trainer;
 	}
-	void on_screen_change_after(Screen from, Screen to, ScreenChangeType type) {
-		// SDL_Log("on_screen_change_after: %s FROM %s TO %s",
-		//         type == ScreenChangeType::POP    ? "POP"
-		//         : type == ScreenChangeType::PUSH ? "PUSH"
-		//                                          : "GO",
-		//         screen_name(from), screen_name(to));
+
+	void on_screen_change_before(Screen from, Screen to,
+	                             ScreenChangeType type) {
+#if DEBUG_SCREEN_CHANGE
+		SDL_Log("on_screen_change_before: %s FROM %s TO %s",
+		        type == ScreenChangeType::POP    ? "POP"
+		        : type == ScreenChangeType::PUSH ? "PUSH"
+		                                         : "GO",
+		        screen_name(from), screen_name(to));
+#endif
 		on_app_bar_back_button_cb = nullptr;
 
 		if (focused_input) {
@@ -230,15 +236,28 @@ struct AppContext {
 			break;
 		}
 		switch (to) {
-		case Screen::WordView: {
-			if (type != ScreenChangeType::POP) {
-				word_view_states.reset_size_reserved();
-			}
-		} break;
+		// case Screen::WordView: {
+		// 	if (type != ScreenChangeType::POP) {
+		// 		SDL_Log("word_view_states.reset_size_reserved()");
+		// 		word_view_states.reset_size_reserved();
+		// 	}
+		// } break;
 		default:
 			break;
 		}
 	}
+	//
+	// 	void on_screen_change_after(Screen from, Screen to, ScreenChangeType
+	// type) { #if DEBUG_SCREEN_CHANGE 		SDL_Log("on_screen_change_after: %s FROM
+	// %s TO %s", 		        type == ScreenChangeType::POP    ? "POP" 		        : type ==
+	// ScreenChangeType::PUSH ? "PUSH" 		                                         : "GO", 		        screen_name(from),
+	// screen_name(to)); #endif 		switch (from) { 		default: 			break;
+	// 		}
+	// 		switch (to) {
+	// 		default:
+	// 			break;
+	// 		}
+	// 	}
 	/*
 	 * NOTE:
 	 * Do not use push method directly. Use transition functions instead.
@@ -247,7 +266,10 @@ struct AppContext {
 		KLAPPT_PROFILE_SCOPE_N("AppContext::push");
 		KLAPPT_PROFILE_NAME_F("AppContext::push -> %s", screen_name(s));
 		const auto was = screen();
+		on_screen_change_before(was, s, ScreenChangeType::PUSH);
 		if (current + 1 >= STACK_SIZE) {
+			// TODO: notify user
+			// app_status.push_notification({.title})
 			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Screen stack overflow");
 			return false;
 		}
@@ -255,7 +277,7 @@ struct AppContext {
 		stack[current] = s;
 		push_one_frame();
 		arena_screen_list[current].clear();
-		on_screen_change_after(was, screen(), ScreenChangeType::PUSH);
+		// on_screen_change_after(was, screen(), ScreenChangeType::PUSH);
 		return true;
 	}
 	/*
@@ -266,6 +288,7 @@ struct AppContext {
 		KLAPPT_PROFILE_SCOPE_N("AppContext::go");
 		KLAPPT_PROFILE_NAME_F("AppContext::go -> %s", screen_name(s));
 		const auto was = screen();
+		on_screen_change_before(was, s, ScreenChangeType::GO);
 		if (s != Screen::Trainer && s != Screen::UpdateDicts) {
 			current = 1;
 			stack[0] = Screen::Trainer;
@@ -275,7 +298,7 @@ struct AppContext {
 			stack[0] = s;
 		}
 		arena_screen_list[current].clear();
-		on_screen_change_after(was, screen(), ScreenChangeType::GO);
+		// on_screen_change_after(was, screen(), ScreenChangeType::GO);
 		push_one_frame();
 	}
 	bool pop() {
@@ -286,8 +309,9 @@ struct AppContext {
 		KLAPPT_PROFILE_NAME_F("AppContext::pop -> %s",
 		                      screen_name(stack[current - 1]));
 		const auto was = screen();
+		on_screen_change_before(was, stack[current - 1], ScreenChangeType::POP);
 		--current;
-		on_screen_change_after(was, screen(), ScreenChangeType::POP);
+		// on_screen_change_after(was, screen(), ScreenChangeType::POP);
 		push_one_frame();
 		return true;
 	}

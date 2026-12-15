@@ -21,4 +21,11 @@ template <class T, Size N> struct Arr {
 		}
 		return false;
 	}
+	bool is_first_elements_contain(Size slice_size, T val) const {
+		for (Size i{0}; i < slice_size; ++i) {
+			if (data[i] == val)
+				return true;
+		}
+		return false;
+	}
 };

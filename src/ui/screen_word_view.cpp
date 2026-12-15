@@ -1362,13 +1362,13 @@ static void draw_learning_state(AppContext *ctx, const Engine::State &s) {
 void screen_word_view_push(AppContext *ctx, WordId word_id) {
 	KLAPPT_PROFILE_SCOPE_N("screen_word_view_push");
 
-	if (ctx->word_view_states.is_empty()) {
-		ctx->push(Screen::WordView);
-	} else {
-		ctx->word_view_states.reset_size_reserved();
+	if (ctx->stack.is_first_elements_contain(ctx->current + 1,
+	                                         Screen::WordView)) {
 		SDL_LogError(SDL_LOG_CATEGORY_ERROR,
-		             "unexpected: word view states stack is not empty");
+		             "unexpected: sceen stack already contains a word view");
 	}
+
+	ctx->push(Screen::WordView);
 
 	ctx->word_view_states =
 		  DynArr<WordViewState>::with<WV_STATES_MAX>(ctx->arena_screen());
