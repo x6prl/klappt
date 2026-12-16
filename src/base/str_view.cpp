@@ -335,36 +335,24 @@ StrView StrView::utf8_remove_punctuation(Arena &a) const {
 	return {out, out_size};
 }
 
-StrView StrView::utf8_trim_punctuation(Arena &a) const {
-	if (!size) {
-		return {};
+StrView StrView::utf8_trim_punctuation() const {
+	Size begin = size;
+	Size end = 0;
+
+	for (Size pos = 0; pos < size;) {
+		Size char_len = 0;
+		const auto cp = decode_utf8_at(data, size, pos, char_len);
+		pos += char_len;
+
+		if (!is_unicode_punctuation(cp)) {
+			if (begin == size) {
+				begin = pos - char_len;
+			}
+			end = pos;
+		}
 	}
 
-	char *utf8_buf = a.pushN<char>(size);
-
-	auto g = a.guard();
-	auto [utf32_ptr, utf32_size] = UTF32::decode_from_utf8(a, *this);
-
-	Size begin_idx = 0;
-	Size end_idx = utf32_size;
-
-	for (; begin_idx < end_idx && //
-	       is_unicode_punctuation(utf32_ptr[begin_idx]);
-	     ++begin_idx) {
-	}
-
-	for (; begin_idx < end_idx && //
-	       is_unicode_punctuation(utf32_ptr[end_idx - 1]);
-	     --end_idx) {
-	}
-
-	char *ptr = utf8_buf;
-
-	for (Size i = begin_idx; i < end_idx; ++i) {
-		ptr += UTF32::encode_to_utf8(utf32_ptr[i], ptr);
-	}
-
-	return {utf8_buf, static_cast<Size>(ptr - utf8_buf)};
+	return begin == size ? StrView{} : StrView{data + begin, end - begin};
 }
 
 StrView StrView::utf8_capitalize_first_letter(Arena &a) const {
@@ -397,8 +385,8 @@ StrView StrView::utf8_capitalize_first_letter(Arena &a) const {
 		break;
 
 	case 0x9F: // ß is not changed to ẞ
-			   // NOTE: we do not capitalize ẞ
-			   // and do not replace it with SS
+	           // NOTE: we do not capitalize ẞ
+	           // and do not replace it with SS
 		break;
 
 	default:

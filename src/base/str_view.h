@@ -48,7 +48,7 @@ struct StrView {
 	[[nodiscard]]
 	StrView utf8_remove_punctuation(Arena &a) const;
 	[[nodiscard]]
-	StrView utf8_trim_punctuation(Arena &a) const;
+	StrView utf8_trim_punctuation() const;
 	// will not capitalize ẞ!
 	// will copy anyway
 	[[nodiscard]]

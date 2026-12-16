@@ -685,9 +685,11 @@ Size Exercises::generate_new_exercises(AppContext *ctx, Size n) {
 			break;
 		case WordType::Phrase:
 			for (auto w = text.mut_split(); w; w = text.mut_split()) {
-				auto trimmed_w = w.is_contains_punctuation_unicode()
-				                       ? w.utf8_remove_punctuation(scratch)
-				                       : w;
+				auto trimmed_w = w.utf8_trim_punctuation();
+				// NOTE: skip stuff like "Akk/Dat"
+				if (!trimmed_w || trimmed_w.is_contains_punctuation_unicode()) {
+					continue;
+				}
 				push_if_not_empty(&phrase_words_list, trimmed_w);
 			}
 			break;
@@ -884,7 +886,7 @@ Size Exercises::generate_new_exercises(AppContext *ctx, Size n) {
 				                                w.is_ends_with('.');
 				auto trimmed_w = !(can_be_an_ordinal_number) &&
 				                             w.is_contains_punctuation_unicode()
-				                       ? w.utf8_trim_punctuation(scratch)
+				                       ? w.utf8_trim_punctuation()
 				                       : w;
 				if (!trimmed_w) {
 					continue;
