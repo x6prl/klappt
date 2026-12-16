@@ -191,12 +191,20 @@ void append_common_stage_chunks(Arena &a, StrView str, Tokenizer::Kind kind,
                                 ExerciseState *exercise) {
 	auto chunks = Tokenizer::to_chunks(a, str, kind);
 	DynArr<ExerciseState::SubStage> substages{};
+	auto &scratch = tctx()->app_ctx->arena_frame;
 	for (auto &chunk : chunks) {
 		auto opts = DynArr<StrView>::with<5>(a, chunk);
 		auto distractors = Tokenizer::get_4_distractors_for_a_chunk(
 			  chunk, static_cast<uint32_t>(rng_state));
+
+		auto g = scratch.guard();
+		auto chunk_lowercase = chunk.utf8_to_lowercase(scratch);
 		for (const auto &distractor : distractors) {
-			opts.push(a, distractor.copy(a));
+			// NOTE: we are making dedup here, but we should not
+			// TODO: move dedup to tokenizer, it should guarantee it
+			if (chunk_lowercase != distractor.utf8_to_lowercase(scratch)) {
+				opts.push(a, distractor.copy(a));
+			}
 		}
 		Size correct_option_index =
 			  shuffle_str_views(opts.data, opts.size, &rng_state);
@@ -216,13 +224,21 @@ void append_common_stage_compose(Arena &a, StrView str, FormType form_type,
 	auto letters = Tokenizer::to_letters(a, str);
 	DynArr<ExerciseState::SubStage> substages{};
 	// SDL_Log("Word: |" StrView_Fmt "|splitted to:", StrView_Arg(str));
+	auto &scratch = tctx()->app_ctx->arena_frame;
 	for (auto &letter : letters) {
 		// SDL_Log("\tLetter: |" StrView_Fmt "|", StrView_Arg(letter));
 		auto opts = DynArr<StrView>::with<5>(a, letter);
 		auto distractors = Tokenizer::get_4_distractors_for_a_chunk(
 			  letter, static_cast<uint32_t>(rng_state));
+
+		auto g = scratch.guard();
+		auto letter_lowercase = letter.utf8_to_lowercase(scratch);
 		for (const auto &distractor : distractors) {
-			opts.push(a, distractor.copy(a));
+			// NOTE: we are making dedup here, but we should not
+			// TODO: move dedup to tokenizer, it should guarantee it
+			if (letter_lowercase != distractor.utf8_to_lowercase(scratch)) {
+				opts.push(a, distractor.copy(a));
+			}
 		}
 		Size correct_option_index =
 			  shuffle_str_views(opts.data, opts.size, &rng_state);
@@ -272,7 +288,7 @@ void append_common_stage_gaps(Arena &a, StrView str, Tokenizer::Kind kind,
 			left_part_idxs = {0, rnd_idx - 1};
 			gap_idxs = {rnd_idx - 1, rnd_idx + 1};
 			right_part_idxs = {rnd_idx + 1, chunks.size};
-		} else if (chunks[rnd_idx + 1].size == 1) {
+		} else if (rnd_idx + 1 < chunks.size && chunks[rnd_idx + 1].size == 1) {
 			// merge to right
 			left_part_idxs = {0, rnd_idx};
 			gap_idxs = {rnd_idx, rnd_idx + 1};
@@ -351,10 +367,19 @@ void append_common_stage_entire(Arena &a, Arena &scratch,
 
 	// 1. gather all candidates
 	DynArr<StrView> candidates{};
+	auto correct_str_lowercase = correct_str.utf8_to_lowercase(scratch);
 	for (Size i = 0; i < all_strs.size; ++i) {
 		auto candidate = all_strs[i].trim();
-		if (candidate && candidate != correct_str &&
-		    !candidates.is_contains(candidate)) {
+		if (!candidate) {
+			continue;
+		}
+		bool is_dup = false; // TODO: think harder
+		{
+			auto g_iter = scratch.guard();
+			is_dup =
+				  candidate.utf8_to_lowercase(scratch) == correct_str_lowercase;
+		}
+		if (!is_dup && !candidates.is_contains(candidate)) {
 			candidates.push(scratch, candidate);
 		}
 	}
