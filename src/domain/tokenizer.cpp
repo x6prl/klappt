@@ -395,14 +395,6 @@ bool starts_uppercase(StrView token) {
 	return is_upper_german(decode_utf8(token.data, token.size, &used));
 }
 
-Size codepoint_count(StrView token) {
-	Utf8Index index{};
-	if (!token || !build_utf8_index(token, &index)) {
-		return token.size;
-	}
-	return index.count;
-}
-
 // Uppercases the first codepoint and reuses the rest of the original bytes
 // unchanged. Falls back to the original view if no change is needed or the temp
 // buffer is too small.
@@ -900,9 +892,9 @@ DynArr<StrView> to_letters(Arena &a, StrView str) {
 // possible, otherwise fall back to a small static pool.
 DynArr<StrView> get_4_distractors_for_a_chunk(StrView token, uint32_t seed) {
 	thread_local Arr<StrView, 4> out{};
-	const Size cp_count = codepoint_count(token);
+	const Size token_utf8_length = token.utf8_length();
 
-	if (cp_count <= 1) {
+	if (token_utf8_length <= 1) {
 		fill_first_distinct(out, token, seed, FallbackDistractors::letters);
 		match_distractor_case(token, out);
 		return DynArr<StrView>::from(out.data, 4);
