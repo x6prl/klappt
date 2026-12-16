@@ -89,6 +89,7 @@ void copy_selection_to_clipboard(Arena &scratch, LineInputState *input,
                                  auto stb_state) {
 	if (stb_state->select_start == stb_state->select_end)
 		return;
+	Worker::send_haptic_feedback(tctx()->app_ctx);
 	int sel_min = std::min(stb_state->select_start, stb_state->select_end);
 	int sel_max = std::max(stb_state->select_start, stb_state->select_end);
 	auto str_length = sel_max - sel_min;
@@ -462,6 +463,7 @@ void paste_from_clipboard(Arena &scratch, LineInputState *input) {
 	char *clip_cstr = SDL_GetClipboardText();
 
 	if (clip_cstr) {
+		Worker::send_haptic_feedback(tctx()->app_ctx);
 		auto clip_cstr_size_bytes = strlen(clip_cstr);
 
 		LineInputPosition selection_length =
@@ -690,8 +692,8 @@ bool handle_keyboard_event(Arena &scratch, LineInputState *input,
 	case SDL_EVENT_WINDOW_FOCUS_LOST:
 		break;
 	case SDL_EVENT_WINDOW_FOCUS_GAINED: {
-			auto ctx = tctx()->app_ctx;
-		if (ctx->focused_input && !SDL_ScreenKeyboardShown(ctx->window) ) {
+		auto ctx = tctx()->app_ctx;
+		if (ctx->focused_input && !SDL_ScreenKeyboardShown(ctx->window)) {
 			ctx->focused_input->focus_requested = true;
 		}
 	} break;
@@ -1029,8 +1031,9 @@ void ui_line_input(AppContext *ctx, Clay_ElementId id, LineInputState *input,
 		// SDL_Log("[LineInput] TSLT "
 		//         "started_inside=%d scroll=%d "
 		//         "x=%.2f y=%.2f motion=(%.2f,%.2f)",
-		//         tslt.is_started_inside(widget_bounding_box), tslt.is_scroll(),
-		//         tslt.x, tslt.y, tslt.motion_x, tslt.motion_y);
+		//         tslt.is_started_inside(widget_bounding_box),
+		//         tslt.is_scroll(), tslt.x, tslt.y, tslt.motion_x,
+		//         tslt.motion_y);
 		stb_textedit_click(input, stb_state, local_x, local_y);
 		if (tslt.consume_longtap()) {
 			if (!is_focused) {
