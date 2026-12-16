@@ -352,7 +352,16 @@ void screen_exercise_draw(AppContext *ctx) {
 				ctx->push_one_frame();
 			};
 
-			if (ss.is_keypad && ss.opts.size >= 3) {
+			Size longest_option_length = {};
+			for (const auto &opt : ss.opts) {
+				const auto option_length = opt.utf8_length();
+				if (longest_option_length < option_length) {
+					longest_option_length = option_length;
+				}
+			}
+			const bool is_not_too_long = longest_option_length <= 5;
+
+			if (ss.is_keypad && ss.opts.size >= 3 && is_not_too_long) {
 				keypad_island(ctx, CLAY_ID("KeypadIsland"), ss.opts.data,
 				              ss.opts.size, style, submit_tap);
 			} else {
