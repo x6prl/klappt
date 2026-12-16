@@ -23,7 +23,13 @@ namespace Engine {
 
 using Timestamp = time_t;
 
-enum class Mode : int32_t { Entire = 0, Gaps = 1, Chunks = 2, Compose = 3, Count = 4 };
+enum class Mode : int32_t {
+	Entire = 0,
+	Gaps = 1,
+	Chunks = 2,
+	Compose = 3,
+	Count = 4
+};
 
 constexpr int modei(Mode m) { return static_cast<int>(m); }
 constexpr Mode imode(int i) { return static_cast<Mode>(i); }
@@ -68,7 +74,7 @@ struct Params {
 
 	// Numerical safety / product constraints.
 	double stability_min_days{40.0 / 86400.0}; // 40 seconds
-	double stability_max_days{365.0};         // 1 year
+	double stability_max_days{365.0};          // 1 year
 
 	// Reward and penalty strengths by mode.
 	// Harder productive modes get more reward for successful retrieval,
@@ -115,7 +121,7 @@ struct Params {
 	// Promotion thresholds: current mode must be both stable and consistently
 	// strong.
 	Arr<double, MODE_COUNT> promotion_stability_days{
-		  6.00, // Entire -> Gaps __________
+		  6.00,  // Entire -> Gaps __________
 		  10.00, // Gaps  -> Chunks
 		  18.00, // Chunks -> Compose
 		  0.0};
@@ -177,7 +183,8 @@ struct Params {
 	double quality_ewma_alpha{0.34};
 
 	// Due mapping:
-	// due_days = due_pivot_days * pow(base_due_days / due_pivot_days, due_exponent)
+	// due_days = due_pivot_days * pow(base_due_days / due_pivot_days,
+	// due_exponent)
 	double due_exponent{0.92};
 	double due_pivot_days{1.0};
 };
@@ -222,7 +229,8 @@ struct States {
 #ifdef __EMSCRIPTEN__
 	std::string storage_key{};
 	std::unordered_map<WordId, State, WordIdHash> states{};
-	std::vector<std::pair<uint64_t, WordId>> due{}; // sorted by due, then word id
+	std::vector<std::pair<uint64_t, WordId>>
+		  due{}; // sorted by due, then word id
 #else
 	MDB_env *env{};
 	MDB_dbi state_dbi{};
@@ -233,7 +241,7 @@ struct States {
 	void close();
 
 	// [is_success, is_found]
-	Pair<bool,bool> get(WordId word_id, State &dst) const;
+	Pair<bool, bool> get(WordId word_id, State &dst) const;
 	// return false only on errors
 	bool set(WordId word_id, const State &new_state);
 	// return false only on errors
@@ -241,6 +249,7 @@ struct States {
 	// return false only on errors
 	bool collect_due(Arena &a, Timestamp now, DynArr<WordId> &dst,
 	                 Size limit = 0) const;
+	Size has_due(Timestamp now) const;
 };
 
 } // namespace Engine
