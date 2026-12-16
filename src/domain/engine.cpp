@@ -755,60 +755,6 @@ bool States::collect_due(Arena &a, Timestamp now, DynArr<WordId> &dst,
 	mdb_txn_abort(txn);
 	return true;
 }
-Size States::has_due(Timestamp now) const {
-	auto ret = false;
-	KLAPPT_PROFILE_SCOPE_N("Engine::States::has_due");
-	MDB_txn *txn;
-	int rc;
-	{
-		KLAPPT_PROFILE_SCOPE_N("mdb_txn_begin");
-		rc = mdb_txn_begin(env, nullptr, MDB_RDONLY, &txn);
-		if (rc != 0) {
-			log_lmdb_error("mdb_txn_begin(read)", rc);
-			return false;
-		}
-	}
-
-	MDB_cursor *cursor;
-	// TODO: reuse the cursor with mdb_cursor_renew to skip malloc
-	rc = mdb_cursor_open(txn, due_dbi, &cursor);
-	if (rc != 0) {
-		log_lmdb_error("mdb_cursor_open", rc);
-		mdb_txn_abort(txn);
-		return false;
-	}
-
-	MDB_val key;
-	MDB_val value;
-	rc = mdb_cursor_get(cursor, &key, &value, MDB_FIRST);
-	{
-		if (rc == 0) {
-			Timestamp due;
-			WordId word_id;
-			if (!parse_due_key(key, due, word_id)) {
-				SDL_LogError(SDL_LOG_CATEGORY_ERROR,
-				             "Malformed due key in LMDB");
-				mdb_cursor_close(cursor);
-				mdb_txn_abort(txn);
-				return false;
-			}
-			if (due <= now) {
-				ret = true;
-			}
-		}
-	}
-
-	if (rc != 0 && rc != MDB_NOTFOUND) {
-		log_lmdb_error("mdb_cursor_get", rc);
-		mdb_cursor_close(cursor);
-		mdb_txn_abort(txn);
-		return false;
-	}
-
-	mdb_cursor_close(cursor);
-	mdb_txn_abort(txn);
-	return ret;
-}
 #else
 namespace {
 

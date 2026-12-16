@@ -628,7 +628,7 @@ void submit_finished_exercise(AppContext *ctx, const ExerciseState &e) {
 
 } // namespace
 
-Size Exercises::generate_new_exercises(AppContext *ctx, Size n) {
+void Exercises::generate_new_exercises(AppContext *ctx, Size n) {
 	KLAPPT_PROFILE_SCOPE_N("Exercises::generate_new_exercises");
 	Measure m{__FUNCTION__};
 	reset();
@@ -656,10 +656,12 @@ Size Exercises::generate_new_exercises(AppContext *ctx, Size n) {
 	if (!ctx->states.collect_due(scratch, now, due_id)) {
 		SDL_LogError(SDL_LOG_CATEGORY_ERROR, "LMDB error: cannot collect due");
 		ctx->app_status.push_error("Cannot collect due words"_v);
-		return 0;
+		return;
 	}
-	if (due_id.size == 0) {
-		return 0;
+	if (due_id.is_empty()) {
+		// NOTE: nothing due yet is a normal state, not an error: the exercise
+		// screen draw falls back to the trainer / "no exercises" state.
+		return;
 	}
 
 	auto push_if_not_empty = [&a = scratch](DynArr<StrView> *list,
@@ -801,7 +803,7 @@ Size Exercises::generate_new_exercises(AppContext *ctx, Size n) {
 			SDL_LogError(SDL_LOG_CATEGORY_ERROR,
 			             "LMDB error: failed to get state");
 			ctx->app_status.push_error("failed to get state by ID"_v);
-			return 0;
+			return;
 		}
 		// state.mode = Engine::Mode::Compose; // NOTE: DEBUG
 
@@ -953,7 +955,7 @@ Size Exercises::generate_new_exercises(AppContext *ctx, Size n) {
 	m.lap().printus();
 	// SDL_Log("Exercise arena usage stats after generatig:");
 	a.print_stats();
-	return due_id.size;
+	return;
 }
 
 StrView expected_response_from_exercise(Arena &tmpa, Arena &a,
@@ -1046,6 +1048,7 @@ find_diff(Arena &arena, const ExerciseState &e) {
 
 void Exercises::build_result_reviews(Arena &tmpa, bool is_only_failed) {
 	results.reset_size_reserved();
+	exercise_current_idx = 0;
 	for (auto &exercise : exercises) {
 		if (is_only_failed && exercise.points_earned == exercise.points_max) {
 			continue;
@@ -1075,7 +1078,7 @@ Exercises::CommitResult Exercises::commit(AppContext *ctx) {
 	}
 	if (ctx->screen() == Screen::ExerciseReview) {
 		exercise_current_idx += 1;
-		if (exercise_current_idx == results.size) {
+		if (exercise_current_idx >= results.size) {
 			pending_selection_index = -1;
 			return CommitResult::StartNextRound;
 		}

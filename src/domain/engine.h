@@ -249,7 +249,6 @@ struct States {
 	// return false only on errors
 	bool collect_due(Arena &a, Timestamp now, DynArr<WordId> &dst,
 	                 Size limit = 0) const;
-	Size has_due(Timestamp now) const;
 };
 
 } // namespace Engine

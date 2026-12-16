@@ -70,7 +70,9 @@ void screen_exercise_go(AppContext *ctx, bool reset_stack) {
 	auto generate_at_most = ctx->settings.exercise_round_size;
 	{
 		KLAPPT_PROFILE_SCOPE_N("generate_new_exercises");
-		// Size due_count =
+		// NOTE: we navigate to the exercise screen even when nothing was
+		// generated (no due words): screen_exercise_draw handles the empty
+		// state and falls back to the trainer / "no exercises" screen.
 		ctx->exercises.generate_new_exercises(ctx, generate_at_most);
 	}
 	m.lap().printus();

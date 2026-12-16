@@ -218,7 +218,9 @@ struct Exercises {
 	void next_result() { pending_selection_index = 0; }
 	void build_result_reviews(Arena &tmpa, bool is_only_failed);
 
-	Size generate_new_exercises(AppContext *ctx, Size n);
+	// returns false if no exercises were generated (nothing due or error;
+	// the latter is reported via app_status)
+	void generate_new_exercises(AppContext *ctx, Size n);
 
 	enum class CommitResult {
 		None,
